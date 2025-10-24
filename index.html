@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Self-Improvement Checker</title>
+  <style>
+    :root { --bg:#0b1020; --card:#121935; --ink:#e8ecff; --muted:#9fb0ff; --accent:#7aa2ff; --ok:#22c55e; --bad:#ef4444; --warn:#f59e0b; }
+    *{box-sizing:border-box}
+    html,body{height:100%}
+    body{margin:0; font-family:system-ui,Segoe UI,Roboto,Inter,Arial,sans-serif; background:linear-gradient(180deg,#090d1a,#0f1733 50%,#0b1020); color:var(--ink); display:grid; place-items:center;}
+    .wrap{width:min(720px,96vw); padding:24px}
+    .card{background:var(--card); border:1px solid rgba(255,255,255,.08); border-radius:18px; box-shadow:0 20px 50px rgba(0,0,0,.35); overflow:hidden}
+    header{padding:20px 24px; border-bottom:1px solid rgba(255,255,255,.08); display:flex; justify-content:space-between; align-items:center}
+    header h1{margin:0; font-size:20px; letter-spacing:.2px}
+    header .sub{color:var(--muted); font-size:12px}
+    form{display:grid; gap:14px; padding:20px 24px}
+    .field{display:flex; flex-direction:column; gap:6px}
+    label{font-size:12px; color:var(--muted)}
+    .hint{font-size:11px; color:var(--muted)}
+    input[type=number]{background:#0c1330; border:1px solid rgba(255,255,255,.1); color:var(--ink); padding:10px 12px; border-radius:10px; outline:none}
+    input[type=number]:focus{border-color:var(--accent); box-shadow:0 0 0 3px rgba(122,162,255,.2)}
+    .actions{display:flex; gap:10px; align-items:center}
+    button{appearance:none; border:0; background:var(--accent); color:#0a1027; padding:12px 16px; font-weight:600; border-radius:12px; cursor:pointer}
+    button:active{transform:translateY(1px)}
+    .ghost{background:transparent; color:var(--ink); border:1px solid rgba(255,255,255,.16)}
+    .result{padding:18px 24px; border-top:1px solid rgba(255,255,255,.08); display:flex; justify-content:space-between; align-items:center}
+    #explain{font-size:16px; line-height:1.6;}
+    .pill{font-weight:700; padding:6px 10px; border-radius:999px}
+    .pill.true{background:rgba(34,197,94,.2); color:var(--ok); border:1px solid rgba(34,197,94,.35)}
+    .pill.false{background:rgba(239,68,68,.2); color:var(--bad); border:1px solid rgba(239,68,68,.35)}
+    .pill.warn{background:rgba(245,158,11,.18); color:var(--warn); border:1px solid rgba(245,158,11,.35)}
+    .help{font-size:12px; color:var(--muted)}
+    footer{padding:14px 24px; color:var(--muted); font-size:12px}
+    .errors{margin-top:6px; font-size:12px; color:var(--bad)}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="card">
+      <header>
+        <div>
+          <h1>Self-Improvement Checker</h1>
+        </div>
+      </header>
+
+      <form id="checker" onsubmit="event.preventDefault(); runCheck();" novalidate>
+        <div class="field">
+        <label for="today">Today <span class="hint">(Rate your day out of 10)</span></label>
+        <input id="today" type="number" step="any" placeholder="0 to 10" />
+        </div>
+        <div class="field">
+          <label for="yesterday">Yesterday <span class="hint">(Rate your day out of 10)</span></label>
+          <input id="yesterday" type="number" step="any" placeholder="0 to 10" />
+        </div>
+        <div class="field">
+          <label for="day_before_yesterday">Day Before Yesterday <span class="hint">(Rate your day out of 10)</span></label>
+          <input id="day_before_yesterday" type="number" step="any" placeholder="0 to 10" />
+        </div>
+        <input id="too_much_diff" type="hidden" value="5" />
+
+        <div class="actions">
+          <button type="submit">Check</button>
+          <button type="button" class="ghost" onclick="resetForm()">Reset</button>
+        </div>
+      </form>
+
+      <div class="result">
+        <div id="explain" class="help" aria-live="polite">— No check yet.</div>
+        <div id="answer" class="pill warn">Waiting...</div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    function isNumber(n){ return typeof n === 'number' && Number.isFinite(n); }
+    function parseNum(v){ const n = parseFloat(v); return isNumber(n) ? n : NaN; }
+
+    function validateInputs(today, yesterday, dby){
+      const problems = [];
+      const missing = [];
+      if(Number.isNaN(dby)) missing.push('Day Before Yesterday');
+      if(Number.isNaN(yesterday)) missing.push('Yesterday');
+      if(Number.isNaN(today)) missing.push('Today');
+      if(missing.length){ problems.push(`Please fill: ${missing.join(', ')}.`); }
+
+      const checkRange = (name, val, min, max) => {
+        if(!Number.isNaN(val)){
+          if(val < min) problems.push(`${name} cannot be negative; minimum is ${min}.`);
+          if(val > max) problems.push(`${name} must be ≤ ${max}.`);
+        }
+      };
+      checkRange('Day Before Yesterday', dby, 0, 10);
+      checkRange('Yesterday', yesterday, 0, 10);
+      checkRange('Today', today, 0, 10);
+
+      return { ok: problems.length === 0, message: problems.join(' ') };
+    }
+
+    function decide(today, yesterday, dayBeforeYesterday, tooMuchDiff){
+      if(today < yesterday){
+        return {status:false, message:"You are not improving. Today is less than yesterday."};
+      }
+      if(today > yesterday){
+        if(dayBeforeYesterday - today >= tooMuchDiff){
+          return {status:false, message:"You are not improving."};
+        } else {
+          return {status:true, message:"You are improving, bravo! Keep it up."};
+        }
+      } else {
+        if(yesterday > dayBeforeYesterday){
+          return {status:true, message:"You are improving. Stay consistent!"};
+        } else {
+          return {status:false, message:"You are not improving. Keep consistency!"};
+        }
+      }
+    }
+
+    function additionalMessages(today, yesterday, dby, tooMuchDiff){
+      if(today > yesterday && dby - today >= tooMuchDiff)
+      {
+        return 'Significant drop detected!';
+      }
+      if(today === 0 && yesterday === 0 && dby === 0){
+        return 'No activity recorded.';
+      }
+      if(today === yesterday && yesterday === dby){
+        return 'Trend is flat.';
+      }
+      return '';
+    }
+
+    function runCheck(){
+      const today = parseNum(document.getElementById('today').value);
+      const yesterday = parseNum(document.getElementById('yesterday').value);
+      const dby = parseNum(document.getElementById('day_before_yesterday').value);
+      const too = 5; // constant value
+
+      const v = validateInputs(today, yesterday, dby);
+      const ans = document.getElementById('answer');
+      const ex = document.getElementById('explain');
+
+      if(!v.ok){
+        ans.textContent = 'Invalid input';
+        ans.className = 'pill warn';
+        ex.textContent = v.message || 'Please correct the issues above.';
+        return;
+      }
+
+      const result = decide(today, yesterday, dby, too);
+      const addMsg = additionalMessages(today, yesterday, dby, too);
+
+      ans.textContent = result.status ? 'Improving' : 'Not Improving';
+      ans.className = `pill ${result.status ? 'true' : 'false'}`;
+      ex.textContent = addMsg ? `${addMsg} ${result.message}` : result.message;
+    }
+
+    function resetForm(){
+      document.getElementById('checker').reset();
+      const ans = document.getElementById('answer');
+      ans.textContent = 'Waiting...';
+      ans.className = 'pill warn';
+      document.getElementById('explain').textContent = '— No check yet.';
+    }
+  </script>
+</body>
+</html>
