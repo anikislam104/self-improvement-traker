@@ -1,1 +1,1 @@
-# Track your self-improvement from here: [Self-improvement tracker](https://self-improvement-tracker.netlify.app/)
+# Track your self-improvement [Self-improvement tracker](https://self-improvement-tracker.netlify.app/)
